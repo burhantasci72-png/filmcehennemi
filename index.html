@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Erişim hatalarını azaltmak için referrer gizleme -->
+    <meta name="referrer" content="no-referrer">
+    <title>İNADİNATV</title>
+    <style>
+        :root {
+            --bg-color: #0f1014;
+            --header-bg: #2d2d2d;
+            --text-main: #ffffff;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
+        
+        body { 
+            background-color: var(--bg-color); 
+            color: var(--text-main); 
+            padding-bottom: 50px;
+        }
+
+        /* HEADER */
+        header {
+            background-color: var(--header-bg);
+            padding: 15px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+
+        .logo {
+            font-size: 1rem;
+            font-weight: 900;
+            color: #fff;
+            background: linear-gradient(45deg, #e50914, #b20710);
+            padding: 8px 10px;
+            border-radius: 6px;
+            white-space: nowrap;
+        }
+
+        .search-container { flex-grow: 1; }
+
+        #searchInput {
+            width: 100%;
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid #444;
+            background: #1a1a1a;
+            color: white;
+            outline: none;
+        }
+
+        .stats { font-size: 0.8rem; color: #777; text-align: right; padding: 5px 15px; }
+
+        /* KART DÜZENİ */
+        .movie-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            padding: 10px;
+        }
+
+        /* FİLM KARTI - LİNK FORMATI */
+        a.movie-card {
+            display: block;
+            position: relative;
+            background: #222;
+            border-radius: 6px;
+            overflow: hidden;
+            aspect-ratio: 2/3;
+            text-decoration: none; /* Alt çizgiyi kaldır */
+            color: white;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        a.movie-card:active {
+            opacity: 0.7; /* Tıklama efekti */
+        }
+
+        .movie-card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+        .movie-title-overlay {
+            position: absolute; bottom: 0; width: 100%;
+            background: linear-gradient(to top, rgba(0,0,0,0.95) 25%, transparent 100%);
+            padding: 30px 2px 5px 2px;
+            text-align: center;
+        }
+        
+        .movie-title { 
+            font-size: 0.7rem; 
+            font-weight: bold; 
+            white-space: nowrap; 
+            overflow: hidden; 
+            text-overflow: ellipsis; 
+            text-shadow: 0 1px 2px black;
+        }
+
+        /* Yükle Butonu */
+        .load-more-container { display: flex; justify-content: center; padding: 20px; }
+        #loadMoreBtn {
+            background: #333; color: white; border: 1px solid #555;
+            padding: 10px 20px; border-radius: 20px;
+            cursor: pointer;
+        }
+        
+        #loader { text-align: center; padding: 30px; color: #888; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">İNADİNATV</div>
+        <div class="search-container">
+            <input type="text" id="searchInput" placeholder="Film Ara...">
+        </div>
+    </header>
+
+    <div class="stats" id="stats">Veriler Alınıyor...</div>
+    <div id="loader">Yükleniyor...</div>
+    
+    <div class="movie-grid" id="movieGrid"></div>
+    
+    <div class="load-more-container" id="loadMoreContainer" style="display:none">
+        <button id="loadMoreBtn">Daha Fazla</button>
+    </div>
+
+    <script>
+        const movieGrid = document.getElementById('movieGrid');
+        const searchInput = document.getElementById('searchInput');
+        const statsEl = document.getElementById('stats');
+        const loader = document.getElementById('loader');
+        const loadMoreBtn = document.getElementById('loadMoreBtn');
+        const loadMoreContainer = document.getElementById('loadMoreContainer');
+
+        const jsonUrl = 'http://vtrump10.olympus.zerocdn.com/hdfilmcehennemi.json';
+        
+        let allMovies = [];
+        let currentIndex = 0;
+        const batchSize = 60;
+
+        // 1. Veri Çekme
+        async function init() {
+            try {
+                const res = await fetch(jsonUrl);
+                const data = await res.json();
+                allMovies = Object.values(data);
+                
+                loader.style.display = 'none';
+                statsEl.innerText = `Toplam: ${allMovies.length} Film`;
+                
+                loadNextBatch();
+                loadMoreContainer.style.display = 'flex';
+            } catch (e) {
+                loader.innerText = "Hata oluştu. İnternet bağlantınızı kontrol edin.";
+            }
+        }
+
+        // 2. Ekrana Basma
+        function render(list, append) {
+            if (!append) movieGrid.innerHTML = '';
+            
+            if(list.length === 0 && !append) {
+                movieGrid.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding:20px; color:#aaa">Film bulunamadı.</div>';
+                return;
+            }
+
+            list.forEach(m => {
+                if (!m.isim || !m.link) return;
+                
+                // --- İŞTE ÇÖZÜM ---
+                // Javascript onclick YOK.
+                // Sadece saf HTML <a> etiketi.
+                // AppCreator24/WebView bunu normal bir link tıklaması olarak algılar.
+                
+                const a = document.createElement('a');
+                a.className = 'movie-card';
+                a.href = m.link; 
+                
+                // Not: target="_blank" koymuyoruz, böylece uygulama içinde açmayı dener.
+                // Eğer yine tarayıcıya atarsa bu HTML değil, AppCreator ayarı ile ilgilidir.
+                
+                const img = m.resim || 'https://via.placeholder.com/200x300';
+                
+                a.innerHTML = `
+                    <img src="${img}" loading="lazy" onerror="this.src='https://via.placeholder.com/200x300'">
+                    <div class="movie-title-overlay">
+                        <div class="movie-title">${m.isim}</div>
+                    </div>
+                `;
+                movieGrid.appendChild(a);
+            });
+        }
+
+        // 3. Daha Fazla Yükle
+        function loadNextBatch() {
+            const batch = allMovies.slice(currentIndex, currentIndex + batchSize);
+            if (batch.length > 0) {
+                render(batch, true);
+                currentIndex += batchSize;
+            } else {
+                loadMoreBtn.style.display = 'none';
+            }
+        }
+
+        loadMoreBtn.onclick = loadNextBatch;
+
+        // 4. Arama
+        searchInput.addEventListener('input', (e) => {
+            const val = e.target.value.toLowerCase();
+            if (val.length > 0) {
+                loadMoreContainer.style.display = 'none';
+                const found = allMovies.filter(m => m.isim && m.isim.toLowerCase().includes(val));
+                render(found, false);
+            } else {
+                movieGrid.innerHTML = '';
+                currentIndex = 0;
+                loadNextBatch();
+                loadMoreContainer.style.display = 'flex';
+            }
+        });
+
+        init();
+    </script>
+</body>
+</html>
